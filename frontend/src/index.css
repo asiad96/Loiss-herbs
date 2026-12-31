@@ -1,0 +1,56 @@
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  font-family: "Inter", system-ui, sans-serif;
+  background-color: #fdfaf5;
+  color: #2c382e;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  letter-spacing: -0.01em;
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center px-5 py-2.5 rounded-full font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-sage-400 focus:ring-offset-2;
+  }
+  .btn-primary {
+    @apply btn bg-sage-600 text-cream hover:bg-sage-700;
+  }
+  .btn-outline {
+    @apply btn border border-sage-600 text-sage-700 hover:bg-sage-50;
+  }
+  .btn-amber {
+    @apply btn bg-amber text-white hover:bg-amber-dark;
+  }
+  .input {
+    @apply w-full border border-sage-200 bg-white rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-sage-400 focus:border-transparent;
+  }
+  .label {
+    @apply block text-sm font-medium text-sage-800 mb-1.5;
+  }
+  .card {
+    @apply bg-white rounded-xl border border-sage-100 overflow-hidden transition-shadow hover:shadow-lg;
+  }
+}
