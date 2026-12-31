@@ -4,5 +4,8 @@ from . import views
 app_name = "bookings"
 
 urlpatterns = [
-    # URLs will be added here when we set up the React frontend
+    path("services/", views.ServiceListView.as_view(), name="service-list"),
+    path("availability/", views.AvailabilityView.as_view(), name="availability"),
+    path("", views.BookingListCreateView.as_view(), name="booking-list-create"),
+    path("<int:pk>/cancel/", views.BookingCancelView.as_view(), name="booking-cancel"),
 ]

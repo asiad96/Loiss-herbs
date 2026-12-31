@@ -83,3 +83,31 @@ class BlogPost(models.Model):
         Returns the title when the object is printed
         """
         return self.title
+
+
+class Comment(models.Model):
+    """
+    A comment left on a blog post by a visitor.
+    Comments are unapproved by default — the owner moderates them
+    from the admin before they appear publicly.
+    """
+
+    post = models.ForeignKey(
+        BlogPost,
+        on_delete=models.CASCADE,
+        related_name="comments",
+    )
+    author_name = models.CharField(max_length=100)
+    email = models.EmailField(help_text="Not shown publicly")
+    content = models.TextField()
+    is_approved = models.BooleanField(
+        default=False,
+        help_text="Comment is hidden until approved",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"{self.author_name} on {self.post.title}"

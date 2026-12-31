@@ -1,19 +1,16 @@
 from django.db import models
 from django.contrib.auth.models import User
-from django.core.validators import MinValueValidator
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from datetime import datetime, timedelta
 from django.core.mail import send_mail
 from django.conf import settings
 from django.template.loader import render_to_string
-from accounts.models import Client
 
 
 class BusinessHours(models.Model):
     """
     Stores the herbalist's available hours for each day of the week.
-    Allows for flexible scheduling.
     """
 
     DAYS_OF_WEEK = [
@@ -26,12 +23,10 @@ class BusinessHours(models.Model):
         (6, "Sunday"),
     ]
 
-    day = models.IntegerField(choices=DAYS_OF_WEEK, help_text="Day of the week")
-    start_time = models.TimeField(help_text="Start time for appointments on this day")
-    end_time = models.TimeField(help_text="End time for appointments on this day")
-    is_available = models.BooleanField(
-        default=True, help_text="Whether appointments can be booked on this day"
-    )
+    day = models.IntegerField(choices=DAYS_OF_WEEK)
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    is_available = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["day"]
@@ -43,123 +38,91 @@ class BusinessHours(models.Model):
 
     @classmethod
     def is_time_available(cls, date, time):
-        """Check if a given time is within business hours"""
-        day_of_week = date.weekday()
+        """Check if a given time is within business hours for that day."""
         try:
-            hours = cls.objects.get(day=day_of_week, is_available=True)
+            hours = cls.objects.get(day=date.weekday(), is_available=True)
             return hours.start_time <= time <= hours.end_time
         except cls.DoesNotExist:
             return False
 
 
 class Service(models.Model):
-    """
-    Represents a service/treatment offered by the herbalist.
-    Used to define what services clients can book appointments for.
-    """
+    """A consultation service offered by the herbalist."""
 
-    name = models.CharField(
-        max_length=200, help_text="Name of the service/treatment offered"
-    )
-    description = models.TextField(
-        help_text="Detailed description of what the service entails"
-    )
-    duration = models.IntegerField(help_text="Duration of the service in minutes")
-    price = models.DecimalField(
-        max_digits=6, decimal_places=2, help_text="Cost of the service in dollars"
-    )
-    is_active = models.BooleanField(
-        default=True, help_text="Whether this service is currently being offered"
-    )
+    name = models.CharField(max_length=200)
+    description = models.TextField()
+    duration = models.IntegerField(help_text="Duration in minutes")
+    price = models.DecimalField(max_digits=6, decimal_places=2)
+    is_active = models.BooleanField(default=True)
 
     def __str__(self):
-        """Returns the service name when the object is printed"""
         return self.name
 
 
 class Booking(models.Model):
     """
-    Represents an appointment booking.
-    Handles two flows:
-    1. Main Flow: Client books through website (starts as pending)
-    2. Backup Flow: Admin creates booking (can be confirmed directly)
+    A consultation booking. Two creation flows:
+    1. Customer books through the site (starts as 'pending')
+    2. Herbalist creates booking via admin (can be set to any status directly)
     """
 
     BOOKING_STATUS = [
-        ("pending", "Pending"),  # When client books through website
-        ("confirmed", "Confirmed"),  # When confirmed by herbalist or created by admin
-        ("cancelled", "Cancelled"),  # When cancelled by either party
-        ("completed", "Completed"),  # After the appointment is done
+        ("pending", "Pending"),
+        ("confirmed", "Confirmed"),
+        ("cancelled", "Cancelled"),
+        ("completed", "Completed"),
     ]
 
-    client = models.ForeignKey(
-        Client,
+    user = models.ForeignKey(
+        User,
         on_delete=models.CASCADE,
-        help_text="The client who booked the appointment",
+        related_name="bookings",
     )
-    service = models.ForeignKey(
-        Service,
-        on_delete=models.CASCADE,
-        help_text="The service/treatment being booked",
-    )
-    date = models.DateField(help_text="Date of the appointment")
-    time = models.TimeField(help_text="Time of the appointment")
+    service = models.ForeignKey(Service, on_delete=models.CASCADE)
+    date = models.DateField()
+    time = models.TimeField()
     status = models.CharField(
         max_length=20,
         choices=BOOKING_STATUS,
         default="pending",
-        help_text="Current status of the booking",
     )
-    created_by_admin = models.BooleanField(
-        default=False,
-        help_text="Whether this booking was created by an admin (backup flow)",
-    )
-    notes = models.TextField(
+    video_call_link = models.URLField(
         blank=True,
-        help_text="Any special requests or notes about the appointment",
+        help_text="Zoom/Meet link — added by the herbalist when confirming",
     )
-    created_at = models.DateTimeField(
-        auto_now_add=True,
-        help_text="When the booking was created",
-    )
-    updated_at = models.DateTimeField(
-        auto_now=True,
-        help_text="When the booking was last modified",
-    )
+    created_by_admin = models.BooleanField(default=False)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["-date", "-time"]
 
     def clean(self):
         """
-        Validate the booking:
-        1. Check if date is not in the past
-        2. Check if time is within business hours
-        3. Check for double bookings
-        4. Ensure booking end time doesn't overlap
-        5. Set initial status based on who creates the booking
+        Validate booking:
+        1. Not in the past
+        2. Within business hours (start and end)
+        3. Doesn't overlap with another booking
         """
         if not self.date or not self.time:
             return
 
-        # Check if booking is in the past
         booking_datetime = datetime.combine(self.date, self.time)
+        if timezone.is_naive(booking_datetime):
+            booking_datetime = timezone.make_aware(booking_datetime)
         if booking_datetime < timezone.now():
             raise ValidationError("Cannot book appointments in the past")
 
-        # Check if within business hours
         if not BusinessHours.is_time_available(self.date, self.time):
             raise ValidationError("This time is outside of available business hours")
 
-        # Calculate booking end time
         duration = timedelta(minutes=self.service.duration)
         booking_end = (datetime.combine(self.date, self.time) + duration).time()
 
-        # Check if end time is within business hours
         if not BusinessHours.is_time_available(self.date, booking_end):
             raise ValidationError("The appointment would end outside business hours")
 
-        # Check for overlapping bookings
         overlapping = Booking.objects.filter(
             date=self.date, status__in=["pending", "confirmed"]
         ).exclude(id=self.id)
@@ -179,21 +142,12 @@ class Booking(models.Model):
                 raise ValidationError("This time slot overlaps with another booking")
 
     def save(self, *args, **kwargs):
-        """
-        Handle saving based on the flow:
-        - Admin flow: Can set status directly
-        - Client flow: Always starts as pending
-        """
-        if not self.pk:  # New booking
-            if not self.created_by_admin:
-                self.status = "pending"  # Client bookings always start as pending
-            # Admin bookings can be set to any status
-
+        if not self.pk and not self.created_by_admin:
+            self.status = "pending"
         self.clean()
         super().save(*args, **kwargs)
 
     def notify_new_booking(self):
-        """Send notification for new booking request"""
         subject = "New Booking Request"
         message = render_to_string(
             "bookings/email/new_booking.txt",
@@ -209,13 +163,16 @@ class Booking(models.Model):
         )
 
     def notify_status_change(self, old_status):
-        """Send notification when booking status changes"""
-        subject = f"Booking Status Changed: {old_status} → {self.status}"
-        message = f"Your booking for {self.service.name} on {self.date} at {self.time} has been {self.status}."
+        subject = f"Booking {self.status.title()}"
+        message = (
+            f"Your booking for {self.service.name} on {self.date} "
+            f"at {self.time} has been {self.status}."
+        )
+        if self.status == "confirmed" and self.video_call_link:
+            message += f"\n\nVideo call link: {self.video_call_link}"
         self._send_email_to_client(subject, message)
 
     def _send_email_to_herbalist(self, subject, message):
-        """Helper method to send email to the herbalist"""
         send_mail(
             subject,
             message,
@@ -225,14 +182,13 @@ class Booking(models.Model):
         )
 
     def _send_email_to_client(self, subject, message):
-        """Helper method to send email to the client"""
         send_mail(
             subject,
             message,
             settings.DEFAULT_FROM_EMAIL,
-            [self.client.email],
+            [self.user.email],
             fail_silently=True,
         )
 
     def __str__(self):
-        return f"{self.client} - {self.service} on {self.date} at {self.time}"
+        return f"{self.user.get_full_name() or self.user.username} - {self.service} on {self.date} at {self.time}"

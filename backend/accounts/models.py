@@ -2,41 +2,43 @@ from django.db import models
 from django.contrib.auth.models import User
 
 
-class Client(models.Model):
+class UserProfile(models.Model):
     """
-    Stores client/patient information.
-    Each client needs a user account for online access.
-    Includes contact info and important medical information.
+    Extends Django's built-in User with extra fields.
+    Created automatically via signal when a User is created.
+
+    Fields like first_name, last_name, and email already live on User —
+    no need to duplicate them here. Medical fields are optional and only
+    used by clients who book consultations.
     """
 
     user = models.OneToOneField(
         User,
         on_delete=models.CASCADE,
-        help_text="Link to user account for online access",
+        related_name="profile",
+        help_text="Linked user account",
     )
-    first_name = models.CharField(max_length=100, help_text="Client's first name")
-    last_name = models.CharField(max_length=100, help_text="Client's last name")
-    email = models.EmailField(
-        help_text="Email address for confirmations and notifications"
+    phone = models.CharField(
+        max_length=20,
+        blank=True,
+        help_text="Contact phone number",
     )
-    phone = models.CharField(max_length=20, help_text="Contact phone number")
-    date_of_birth = models.DateField(
-        help_text="Client's date of birth for health records"
-    )
+
+    # Consultation-only fields. Blank for shop-only customers.
     medical_conditions = models.TextField(
-        blank=True, help_text="Any relevant medical conditions or health concerns"
+        blank=True,
+        help_text="Relevant medical conditions (consultations only)",
     )
     allergies = models.TextField(
-        blank=True, help_text="Any allergies to herbs, medicines, or other substances"
+        blank=True,
+        help_text="Allergies to herbs or other substances (consultations only)",
     )
     current_medications = models.TextField(
         blank=True,
-        help_text="Current medications, supplements, or herbal remedies being taken",
-    )
-    created_at = models.DateTimeField(
-        auto_now_add=True, help_text="When the client record was created"
+        help_text="Current medications or supplements (consultations only)",
     )
 
+    created_at = models.DateTimeField(auto_now_add=True)
+
     def __str__(self):
-        """Returns the client's full name"""
-        return f"{self.first_name} {self.last_name}"
+        return self.user.get_full_name() or self.user.username

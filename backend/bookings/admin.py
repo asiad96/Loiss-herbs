@@ -18,13 +18,18 @@ class ServiceAdmin(admin.ModelAdmin):
 
 @admin.register(Booking)
 class BookingAdmin(admin.ModelAdmin):
-    list_display = ("client", "service", "date", "time", "status", "created_by_admin")
+    list_display = ("user", "service", "date", "time", "status", "created_by_admin")
     list_filter = ("status", "date", "service", "created_by_admin")
-    search_fields = ("client__first_name", "client__last_name", "service__name")
+    search_fields = (
+        "user__first_name",
+        "user__last_name",
+        "user__username",
+        "service__name",
+    )
     date_hierarchy = "date"
 
     def save_model(self, request, obj, form, change):
-        """Set created_by_admin when booking is created in admin"""
-        if not change:  # Only for new bookings
+        """Mark bookings created via admin so they bypass the 'pending' default."""
+        if not change:
             obj.created_by_admin = True
         super().save_model(request, obj, form, change)
