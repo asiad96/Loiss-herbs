@@ -1,4 +1,5 @@
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 
@@ -28,13 +29,44 @@ function CartIcon({ count }) {
   );
 }
 
+function HamburgerIcon({ open }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-6 w-6"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={1.75}
+    >
+      {open ? (
+        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+      ) : (
+        <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+      )}
+    </svg>
+  );
+}
+
 export default function Layout() {
   const { user, logout } = useAuth();
   const { count } = useCart();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const location = useLocation();
+
+  // Close the menu whenever the route changes.
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
 
   const linkClass = ({ isActive }) =>
     `px-1 py-0.5 transition-colors ${
       isActive ? "text-sage-700 border-b-2 border-sage-600" : "text-sage-800 hover:text-sage-600"
+    }`;
+
+  const mobileLinkClass = ({ isActive }) =>
+    `block py-3 px-4 rounded-lg text-lg transition-colors ${
+      isActive ? "bg-sage-50 text-sage-800" : "text-sage-700 hover:bg-sage-50"
     }`;
 
   return (
@@ -54,6 +86,8 @@ export default function Layout() {
               Lois's Herbs
             </span>
           </Link>
+
+          {/* Desktop nav */}
           <nav className="hidden md:flex items-center gap-8 text-sm">
             <NavLink to="/shop" className={linkClass}>Shop</NavLink>
             <NavLink to="/blog" className={linkClass}>Blog</NavLink>
@@ -72,10 +106,49 @@ export default function Layout() {
               <CartIcon count={count} />
             </Link>
           </nav>
-          <Link to="/cart" className="md:hidden text-sage-700">
-            <CartIcon count={count} />
-          </Link>
+
+          {/* Mobile controls */}
+          <div className="md:hidden flex items-center gap-4">
+            <Link to="/cart" aria-label="Cart" className="text-sage-700">
+              <CartIcon count={count} />
+            </Link>
+            <button
+              onClick={() => setMenuOpen((o) => !o)}
+              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={menuOpen}
+              className="text-sage-800"
+            >
+              <HamburgerIcon open={menuOpen} />
+            </button>
+          </div>
         </div>
+
+        {/* Mobile menu panel */}
+        {menuOpen && (
+          <div className="md:hidden border-t border-sage-100 bg-cream">
+            <nav className="max-w-6xl mx-auto px-4 py-3 flex flex-col gap-1">
+              <NavLink to="/shop" className={mobileLinkClass}>Shop</NavLink>
+              <NavLink to="/blog" className={mobileLinkClass}>Blog</NavLink>
+              <NavLink to="/consultations" className={mobileLinkClass}>Consultations</NavLink>
+              {user ? (
+                <>
+                  <NavLink to="/account" className={mobileLinkClass}>Account</NavLink>
+                  <button
+                    onClick={logout}
+                    className="block py-3 px-4 rounded-lg text-lg text-left text-sage-700 hover:bg-sage-50"
+                  >
+                    Sign out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <NavLink to="/login" className={mobileLinkClass}>Sign in</NavLink>
+                  <NavLink to="/register" className={mobileLinkClass}>Create account</NavLink>
+                </>
+              )}
+            </nav>
+          </div>
+        )}
       </header>
 
       <main className="flex-1">
